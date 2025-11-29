@@ -45,6 +45,7 @@ func main() {
 
 	conversationRepo := pgsql.NewConversationRepository(db)
 	messageRepo := pgsql.NewMessageRepository(db)
+	userRepo := pgsql.NewUserRepository(db)
 	presenceRepo := redis.NewPresenceRepository(redisClient)
 	pubSubRepo := redis.NewPubSubRepository(redisClient)
 
@@ -52,6 +53,7 @@ func main() {
 
 	conversationUsecase := usecase.NewConversationUsecase(
 		conversationRepo,
+		userRepo,
 		presenceRepo,
 		cfg.ContextTimeout,
 	)

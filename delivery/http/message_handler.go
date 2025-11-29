@@ -24,9 +24,9 @@ func NewMessageHandler(e *echo.Group, uc domain.MessageUsecase) {
 
 	e.GET("/:conversation_id/messages", handler.GetByConversationID)
 	e.POST("/:conversation_id/messages", handler.Create)
+	e.POST("/:conversation_id/read", handler.MarkAsRead)
 	e.PUT("/messages/:id", handler.Update)
 	e.DELETE("/messages/:id", handler.Delete)
-	e.POST("/messages/:id/read", handler.MarkAsRead)
 }
 
 func (h *MessageHandler) Create(c echo.Context) error {
@@ -101,16 +101,17 @@ func (h *MessageHandler) Delete(c echo.Context) error {
 
 func (h *MessageHandler) MarkAsRead(c echo.Context) error {
 	var req request.MarkAsReadReq
-	if err := c.Bind(&req); err != nil {
-		return c.JSON(http.StatusBadRequest, response.NewErrorResponse("invalid request body", http.StatusBadRequest))
-	}
 
-	req.MessageID = c.Param("id")
+	req.ConversationID = c.Param("conversation_id")
 	req.UserID = middleware.GetUserID(c)
+
+	if err := h.validator.Struct(&req); err != nil {
+		return c.JSON(http.StatusBadRequest, response.NewErrorResponse(err.Error(), http.StatusBadRequest))
+	}
 
 	if err := h.usecase.MarkAsRead(c.Request().Context(), &req); err != nil {
 		return c.JSON(http.StatusInternalServerError, response.NewErrorResponse(err.Error(), http.StatusInternalServerError))
 	}
 
-	return c.JSON(http.StatusOK, response.NewSuccessResponse("message marked as read", nil))
+	return c.JSON(http.StatusOK, response.NewSuccessResponse("messages marked as read", nil))
 }

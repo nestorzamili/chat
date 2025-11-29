@@ -9,12 +9,12 @@ import (
 )
 
 type Conversation struct {
-	ID        string     `json:"id"`
-	User1ID   string     `json:"user1_id"`
-	User2ID   string     `json:"user2_id"`
-	CreatedAt time.Time  `json:"created_at"`
-	UpdatedAt time.Time  `json:"updated_at"`
-	DeletedAt *time.Time `json:"deleted_at,omitempty"`
+	ID             string     `json:"id"`
+	Participant1ID string     `json:"participant1_id"`
+	Participant2ID string     `json:"participant2_id"`
+	CreatedAt      time.Time  `json:"created_at"`
+	UpdatedAt      time.Time  `json:"updated_at"`
+	DeletedAt      *time.Time `json:"deleted_at,omitempty"`
 }
 
 type ConversationRepository interface {

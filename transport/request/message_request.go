@@ -23,7 +23,6 @@ type UpdateMessageReq struct {
 }
 
 type MarkAsReadReq struct {
-	ConversationID string `json:"conversation_id" validate:"required,uuid"`
-	MessageID      string `json:"message_id" validate:"required,uuid"`
+	ConversationID string `param:"conversation_id" validate:"required,uuid"`
 	UserID         string `json:"-"`
 }

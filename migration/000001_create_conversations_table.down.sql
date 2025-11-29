@@ -1,5 +1,5 @@
-DROP INDEX IF EXISTS idx_conversations_users;
-DROP INDEX IF EXISTS idx_conversations_user2;
-DROP INDEX IF EXISTS idx_conversations_user1;
+DROP INDEX IF EXISTS idx_conversations_participants;
+DROP INDEX IF EXISTS idx_conversations_participant2;
+DROP INDEX IF EXISTS idx_conversations_participant1;
 
 DROP TABLE IF EXISTS conversations;

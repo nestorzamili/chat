@@ -214,7 +214,6 @@ func (h *Hub) handleTypingIndicator(ctx context.Context, client *Client, msg *In
 func (h *Hub) handleReadReceipt(ctx context.Context, client *Client, msg *IncomingMessage) {
 	req := &request.MarkAsReadReq{
 		ConversationID: msg.ConversationID,
-		MessageID:      msg.MessageID,
 		UserID:         client.UserID,
 	}
 
@@ -227,8 +226,7 @@ func (h *Hub) handleReadReceipt(ctx context.Context, client *Client, msg *Incomi
 		Type:           MessageTypeRead,
 		ConversationID: msg.ConversationID,
 		Data: map[string]interface{}{
-			"user_id":    client.UserID,
-			"message_id": msg.MessageID,
+			"user_id": client.UserID,
 		},
 	}
 

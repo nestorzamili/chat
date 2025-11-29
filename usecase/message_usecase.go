@@ -40,7 +40,7 @@ func (u *messageUsecase) Create(ctx context.Context, req *request.CreateMessageR
 	if conv == nil {
 		return nil, fmt.Errorf("conversation not found")
 	}
-	if conv.User1ID != req.SenderID && conv.User2ID != req.SenderID {
+	if conv.Participant1ID != req.SenderID && conv.Participant2ID != req.SenderID {
 		return nil, fmt.Errorf("user is not a participant of this conversation")
 	}
 
@@ -54,6 +54,7 @@ func (u *messageUsecase) Create(ctx context.Context, req *request.CreateMessageR
 		SenderID:       req.SenderID,
 		Content:        req.Content,
 		MessageType:    req.MessageType,
+		Status:         "sent",
 		ReplyToID:      req.ReplyToID,
 		CreatedAt:      time.Now(),
 		UpdatedAt:      time.Now(),
@@ -69,6 +70,7 @@ func (u *messageUsecase) Create(ctx context.Context, req *request.CreateMessageR
 		SenderID:       message.SenderID,
 		Content:        message.Content,
 		MessageType:    message.MessageType,
+		Status:         message.Status,
 		CreatedAt:      message.CreatedAt,
 		UpdatedAt:      message.UpdatedAt,
 		IsEdited:       false,
@@ -99,7 +101,7 @@ func (u *messageUsecase) GetByConversationID(ctx context.Context, req *request.G
 	if conv == nil {
 		return nil, response.MetaRes{}, fmt.Errorf("conversation not found")
 	}
-	if conv.User1ID != req.UserID && conv.User2ID != req.UserID {
+	if conv.Participant1ID != req.UserID && conv.Participant2ID != req.UserID {
 		return nil, response.MetaRes{}, fmt.Errorf("user is not a participant of this conversation")
 	}
 
@@ -169,9 +171,9 @@ func (u *messageUsecase) MarkAsRead(ctx context.Context, req *request.MarkAsRead
 	if conv == nil {
 		return fmt.Errorf("conversation not found")
 	}
-	if conv.User1ID != req.UserID && conv.User2ID != req.UserID {
+	if conv.Participant1ID != req.UserID && conv.Participant2ID != req.UserID {
 		return fmt.Errorf("user is not a participant of this conversation")
 	}
 
-	return u.messageRepo.MarkAsRead(ctx, req.MessageID, req.UserID)
+	return u.messageRepo.MarkAsRead(ctx, req.ConversationID, req.UserID)
 }

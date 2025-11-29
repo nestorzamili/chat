@@ -21,8 +21,8 @@ func NewMessageRepository(db *sql.DB) domain.MessageRepository {
 
 func (r *messageRepository) Create(ctx context.Context, message *domain.Message) error {
 	query := `
-		INSERT INTO messages (message_id, conversation_id, sender_id, content, message_type, reply_to_id, created_at, updated_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+		INSERT INTO messages (message_id, conversation_id, sender_id, content, message_type, status, reply_to_id, created_at, updated_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
 	`
 	_, err := r.db.ExecContext(ctx, query,
 		message.ID,
@@ -30,6 +30,7 @@ func (r *messageRepository) Create(ctx context.Context, message *domain.Message)
 		message.SenderID,
 		message.Content,
 		message.MessageType,
+		message.Status,
 		message.ReplyToID,
 		message.CreatedAt,
 		message.UpdatedAt,
@@ -46,7 +47,7 @@ func (r *messageRepository) Create(ctx context.Context, message *domain.Message)
 
 func (r *messageRepository) GetByID(ctx context.Context, id string) (*domain.Message, error) {
 	query := `
-		SELECT message_id, conversation_id, sender_id, content, message_type, reply_to_id, created_at, updated_at, deleted_at
+		SELECT message_id, conversation_id, sender_id, content, message_type, status, read_at, reply_to_id, created_at, updated_at, deleted_at
 		FROM messages
 		WHERE message_id = $1 AND deleted_at IS NULL
 	`
@@ -57,6 +58,8 @@ func (r *messageRepository) GetByID(ctx context.Context, id string) (*domain.Mes
 		&msg.SenderID,
 		&msg.Content,
 		&msg.MessageType,
+		&msg.Status,
+		&msg.ReadAt,
 		&msg.ReplyToID,
 		&msg.CreatedAt,
 		&msg.UpdatedAt,
@@ -93,7 +96,7 @@ func (r *messageRepository) GetByConversationID(ctx context.Context, req *reques
 
 	query := `
 		SELECT m.message_id, m.conversation_id, m.sender_id, m.content, m.message_type, 
-		       m.created_at, m.updated_at,
+		       m.status, m.read_at, m.created_at, m.updated_at,
 		       m.created_at != m.updated_at as is_edited,
 		       r.message_id as reply_id, r.sender_id as reply_sender_id, r.content as reply_content
 		FROM messages m
@@ -115,7 +118,7 @@ func (r *messageRepository) GetByConversationID(ctx context.Context, req *reques
 
 		err := rows.Scan(
 			&msg.ID, &msg.ConversationID, &msg.SenderID, &msg.Content, &msg.MessageType,
-			&msg.CreatedAt, &msg.UpdatedAt, &msg.IsEdited,
+			&msg.Status, &msg.ReadAt, &msg.CreatedAt, &msg.UpdatedAt, &msg.IsEdited,
 			&replyID, &replySenderID, &replyContent,
 		)
 		if err != nil {
@@ -177,15 +180,31 @@ func (r *messageRepository) Delete(ctx context.Context, id string) error {
 	return nil
 }
 
-func (r *messageRepository) MarkAsRead(ctx context.Context, messageID string, userID string) error {
+func (r *messageRepository) MarkAsRead(ctx context.Context, conversationID string, userID string) error {
 	query := `
-		INSERT INTO message_reads (message_id, user_id, read_at)
-		VALUES ($1, $2, NOW())
-		ON CONFLICT (message_id, user_id) DO UPDATE SET read_at = NOW()
+		UPDATE messages
+		SET status = 'read', read_at = NOW(), updated_at = NOW()
+		WHERE conversation_id = $1 
+		AND sender_id != $2
+		AND status != 'read'
+		AND deleted_at IS NULL
 	`
-	_, err := r.db.ExecContext(ctx, query, messageID, userID)
+	_, err := r.db.ExecContext(ctx, query, conversationID, userID)
 	if err != nil {
-		return fmt.Errorf("failed to mark message as read: %w", err)
+		return fmt.Errorf("failed to mark messages as read: %w", err)
+	}
+	return nil
+}
+
+func (r *messageRepository) UpdateStatus(ctx context.Context, messageID string, status string) error {
+	query := `
+		UPDATE messages
+		SET status = $2, updated_at = NOW()
+		WHERE message_id = $1 AND deleted_at IS NULL
+	`
+	_, err := r.db.ExecContext(ctx, query, messageID, status)
+	if err != nil {
+		return fmt.Errorf("failed to update message status: %w", err)
 	}
 	return nil
 }
@@ -193,14 +212,11 @@ func (r *messageRepository) MarkAsRead(ctx context.Context, messageID string, us
 func (r *messageRepository) GetUnreadCount(ctx context.Context, conversationID string, userID string) (int, error) {
 	query := `
 		SELECT COUNT(*)
-		FROM messages m
-		WHERE m.conversation_id = $1
-		AND m.deleted_at IS NULL
-		AND m.sender_id != $2
-		AND NOT EXISTS (
-			SELECT 1 FROM message_reads mr
-			WHERE mr.message_id = m.message_id AND mr.user_id = $2
-		)
+		FROM messages
+		WHERE conversation_id = $1
+		AND deleted_at IS NULL
+		AND sender_id != $2
+		AND status != 'read'
 	`
 	var count int
 	err := r.db.QueryRowContext(ctx, query, conversationID, userID).Scan(&count)

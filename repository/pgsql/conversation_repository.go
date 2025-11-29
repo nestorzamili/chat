@@ -21,13 +21,13 @@ func NewConversationRepository(db *sql.DB) domain.ConversationRepository {
 
 func (r *conversationRepository) Create(ctx context.Context, conversation *domain.Conversation) error {
 	query := `
-		INSERT INTO conversations (conversation_id, user1_id, user2_id, created_at, updated_at)
+		INSERT INTO conversations (conversation_id, participant1_id, participant2_id, created_at, updated_at)
 		VALUES ($1, $2, $3, $4, $5)
 	`
 	_, err := r.db.ExecContext(ctx, query,
 		conversation.ID,
-		conversation.User1ID,
-		conversation.User2ID,
+		conversation.Participant1ID,
+		conversation.Participant2ID,
 		conversation.CreatedAt,
 		conversation.UpdatedAt,
 	)
@@ -39,15 +39,15 @@ func (r *conversationRepository) Create(ctx context.Context, conversation *domai
 
 func (r *conversationRepository) GetByID(ctx context.Context, id string) (*domain.Conversation, error) {
 	query := `
-		SELECT conversation_id, user1_id, user2_id, created_at, updated_at, deleted_at
+		SELECT conversation_id, participant1_id, participant2_id, created_at, updated_at, deleted_at
 		FROM conversations
 		WHERE conversation_id = $1 AND deleted_at IS NULL
 	`
 	var conv domain.Conversation
 	err := r.db.QueryRowContext(ctx, query, id).Scan(
 		&conv.ID,
-		&conv.User1ID,
-		&conv.User2ID,
+		&conv.Participant1ID,
+		&conv.Participant2ID,
 		&conv.CreatedAt,
 		&conv.UpdatedAt,
 		&conv.DeletedAt,
@@ -61,18 +61,18 @@ func (r *conversationRepository) GetByID(ctx context.Context, id string) (*domai
 	return &conv, nil
 }
 
-func (r *conversationRepository) GetByParticipants(ctx context.Context, user1ID, user2ID string) (*domain.Conversation, error) {
+func (r *conversationRepository) GetByParticipants(ctx context.Context, participant1ID, participant2ID string) (*domain.Conversation, error) {
 	query := `
-		SELECT conversation_id, user1_id, user2_id, created_at, updated_at, deleted_at
+		SELECT conversation_id, participant1_id, participant2_id, created_at, updated_at, deleted_at
 		FROM conversations
-		WHERE ((user1_id = $1 AND user2_id = $2) OR (user1_id = $2 AND user2_id = $1))
+		WHERE ((participant1_id = $1 AND participant2_id = $2) OR (participant1_id = $2 AND participant2_id = $1))
 		AND deleted_at IS NULL
 	`
 	var conv domain.Conversation
-	err := r.db.QueryRowContext(ctx, query, user1ID, user2ID).Scan(
+	err := r.db.QueryRowContext(ctx, query, participant1ID, participant2ID).Scan(
 		&conv.ID,
-		&conv.User1ID,
-		&conv.User2ID,
+		&conv.Participant1ID,
+		&conv.Participant2ID,
 		&conv.CreatedAt,
 		&conv.UpdatedAt,
 		&conv.DeletedAt,
@@ -98,7 +98,7 @@ func (r *conversationRepository) GetByUserID(ctx context.Context, req *request.G
 	countQuery := `
 		SELECT COUNT(*)
 		FROM conversations
-		WHERE (user1_id = $1 OR user2_id = $1) AND deleted_at IS NULL
+		WHERE (participant1_id = $1 OR participant2_id = $1) AND deleted_at IS NULL
 	`
 	var total int64
 	err := r.db.QueryRowContext(ctx, countQuery, req.UserID).Scan(&total)
@@ -108,19 +108,23 @@ func (r *conversationRepository) GetByUserID(ctx context.Context, req *request.G
 
 	query := `
 		SELECT c.conversation_id, 
-		       CASE WHEN c.user1_id = $1 THEN c.user2_id ELSE c.user1_id END as recipient_id,
+		       CASE WHEN c.participant1_id = $1 THEN c.participant2_id ELSE c.participant1_id END as recipient_id,
+		       CASE WHEN c.participant1_id = $1 THEN u2.public_id ELSE u1.public_id END as recipient_public_id,
+		       CASE WHEN c.participant1_id = $1 THEN COALESCE(p2.name, '') ELSE COALESCE(p1.name, '') END as recipient_name,
+		       CASE WHEN c.participant1_id = $1 THEN COALESCE(p2.avatar, '') ELSE COALESCE(p1.avatar, '') END as recipient_avatar,
 		       c.created_at, c.updated_at,
 		       m.message_id as last_msg_id, m.sender_id, m.content, m.message_type, m.created_at as msg_created_at,
 		       (SELECT COUNT(*) FROM messages msg 
 		        WHERE msg.conversation_id = c.conversation_id 
 		        AND msg.sender_id != $1
 		        AND msg.deleted_at IS NULL
-		        AND NOT EXISTS (
-		            SELECT 1 FROM message_reads mr 
-		            WHERE mr.message_id = msg.message_id AND mr.user_id = $1
-		        )
+		        AND msg.status != 'read'
 		       ) as unread_count
 		FROM conversations c
+		LEFT JOIN users u1 ON c.participant1_id = u1.id
+		LEFT JOIN users u2 ON c.participant2_id = u2.id
+		LEFT JOIN profiles p1 ON c.participant1_id = p1.user_id
+		LEFT JOIN profiles p2 ON c.participant2_id = p2.user_id
 		LEFT JOIN LATERAL (
 			SELECT message_id, sender_id, content, message_type, created_at
 			FROM messages
@@ -128,7 +132,7 @@ func (r *conversationRepository) GetByUserID(ctx context.Context, req *request.G
 			ORDER BY created_at DESC
 			LIMIT 1
 		) m ON true
-		WHERE (c.user1_id = $1 OR c.user2_id = $1) AND c.deleted_at IS NULL
+		WHERE (c.participant1_id = $1 OR c.participant2_id = $1) AND c.deleted_at IS NULL
 		ORDER BY COALESCE(m.created_at, c.created_at) DESC
 		LIMIT $2 OFFSET $3
 	`
@@ -141,12 +145,13 @@ func (r *conversationRepository) GetByUserID(ctx context.Context, req *request.G
 	var conversations []response.ConversationRes
 	for rows.Next() {
 		var conv response.ConversationRes
-		var recipientID string
+		var recipientID, recipientPublicID, recipientName, recipientAvatar string
 		var lastMsgID, senderID, content, msgType sql.NullString
 		var msgCreatedAt sql.NullTime
 
 		err := rows.Scan(
-			&conv.ID, &recipientID, &conv.CreatedAt, &conv.UpdatedAt,
+			&conv.ID, &recipientID, &recipientPublicID, &recipientName, &recipientAvatar,
+			&conv.CreatedAt, &conv.UpdatedAt,
 			&lastMsgID, &senderID, &content, &msgType, &msgCreatedAt,
 			&conv.UnreadCount,
 		)
@@ -156,6 +161,9 @@ func (r *conversationRepository) GetByUserID(ctx context.Context, req *request.G
 
 		conv.Recipient = response.UserInfo{
 			UserID:   recipientID,
+			PublicID: recipientPublicID,
+			Name:     recipientName,
+			Avatar:   recipientAvatar,
 			IsOnline: false, // Will be set by usecase with presence check
 		}
 
@@ -203,7 +211,7 @@ func (r *conversationRepository) Delete(ctx context.Context, id string) error {
 func (r *conversationRepository) GetConversationIDsByUserID(ctx context.Context, userID string) ([]string, error) {
 	query := `
 		SELECT conversation_id FROM conversations
-		WHERE (user1_id = $1 OR user2_id = $1) AND deleted_at IS NULL
+		WHERE (participant1_id = $1 OR participant2_id = $1) AND deleted_at IS NULL
 	`
 	rows, err := r.db.QueryContext(ctx, query, userID)
 	if err != nil {

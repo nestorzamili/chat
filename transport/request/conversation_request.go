@@ -1,8 +1,8 @@
 package request
 
 type CreateConversationReq struct {
-	RecipientID string `json:"recipient_id" validate:"required"`
-	CreatedBy   string `json:"-"`
+	RecipientPublicID string `json:"recipient_public_id" validate:"required"`
+	CreatedBy         string `json:"-"`
 }
 
 type GetConversationsReq struct {

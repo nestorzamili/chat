@@ -20,5 +20,8 @@ type ConversationDetailRes struct {
 
 type UserInfo struct {
 	UserID   string `json:"user_id"`
+	PublicID string `json:"public_id"`
+	Name     string `json:"name"`
+	Avatar   string `json:"avatar,omitempty"`
 	IsOnline bool   `json:"is_online"`
 }

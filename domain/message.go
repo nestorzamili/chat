@@ -14,6 +14,8 @@ type Message struct {
 	SenderID       string     `json:"sender_id"`
 	Content        string     `json:"content"`
 	MessageType    string     `json:"message_type"`
+	Status         string     `json:"status"`
+	ReadAt         *time.Time `json:"read_at,omitempty"`
 	ReplyToID      *string    `json:"reply_to_id,omitempty"`
 	CreatedAt      time.Time  `json:"created_at"`
 	UpdatedAt      time.Time  `json:"updated_at"`
@@ -26,7 +28,8 @@ type MessageRepository interface {
 	GetByConversationID(ctx context.Context, req *request.GetMessagesReq) ([]response.MessageRes, response.MetaRes, error)
 	Update(ctx context.Context, message *Message) error
 	Delete(ctx context.Context, id string) error
-	MarkAsRead(ctx context.Context, messageID string, userID string) error
+	MarkAsRead(ctx context.Context, conversationID string, userID string) error
+	UpdateStatus(ctx context.Context, messageID string, status string) error
 	GetUnreadCount(ctx context.Context, conversationID string, userID string) (int, error)
 }
 
